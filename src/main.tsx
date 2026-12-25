@@ -35,7 +35,7 @@ function App() {
   const done = place && found.includes(place.id)
   const next = [...route.slice(index+1), ...route.slice(0,index)].find(stop => !found.includes(stop.id))
   function choose(g: Gate) {
-    const first = g.stopIds.find(id => !found.includes(id)) ?? g.stopIds[0]
+    const first = g.stopIds[0]
     update(prev => ({ ...prev, gate:g.id, selected:g.id === prev.gate ? prev.selected ?? first : first }))
     setChoosing(false)
     jump('route')
@@ -97,7 +97,7 @@ function App() {
           </div>}
           <div className="map-side">
             <div className="map-box"><QuestMap gate={gate} route={route} selected={place?.id ?? null} found={found} onGate={choose} onSelect={select}/></div>
-            {gate && <p className="map-note">Пунктир показывает порядок остановок. Идите по парковым дорожкам.</p>}
+            {gate && <p className="map-note">Рыжий пунктир ведёт по дорожкам и мостам обратно к вашему входу. Тонкие линии соединяют номера с местами остановок.</p>}
           </div>
           {gate && place && <article id="task" key={place.id} className="task-card">
             <div className="task-top"><span className="overline">Остановка {index+1} из {route.length}</span><a href="#stops">Все остановки</a></div>

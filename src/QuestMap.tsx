@@ -34,25 +34,34 @@ function stopIcon(number: number, active: boolean, done: boolean) {
 // Keep the route at its true coordinates. Only move labels that would overlap.
 function separate(points: L.Point[], size: L.Point) {
   const taken: L.Point[] = []
+  const fits = (p: L.Point) =>
+    p.x >= 23 && p.y >= 23 && p.x <= size.x - 23 && p.y <= size.y - 36 &&
+    !(p.x > size.x - 75 && p.y < 160) && !(p.x < 125 && p.y > size.y - 78) &&
+    taken.every(other => other.distanceTo(p) >= 39)
   for (const point of points) {
     let label = point
-    const nearEdge = (p: L.Point) =>
-      p.x < 22 || p.y < 22 || p.x > size.x - 22 || p.y > size.y - 28 ||
-      (p.x > size.x - 75 && p.y < 160) || (p.x < 125 && p.y > size.y - 78)
     const onScreen = point.x >= 0 && point.x <= size.x && point.y >= 0 && point.y <= size.y
-    for (let step = 1; taken.some(other => other.distanceTo(label) < 39) ||
-      (onScreen && step < 60 && nearEdge(label)); step++) {
-      const radius = 40 * Math.ceil(step / 12)
-      const angle = step * Math.PI / 6
-      label = point.add([Math.cos(angle) * radius, Math.sin(angle) * radius])
+    if (onScreen && !fits(point)) {
+      // Search outward, keeping even the last marker clear of the mobile controls.
+      search: for (let r = 30; r < size.x + size.y; r += 10) {
+        const samples = Math.ceil(2 * Math.PI * r / 10)
+        for (let i = 0; i < samples; i++) {
+          const angle = i * 2 * Math.PI / samples
+          const candidate = point.add([Math.cos(angle) * r, Math.sin(angle) * r])
+          if (fits(candidate) && points.every(anchor => anchor.distanceTo(candidate) > 22)) {
+            label = candidate
+            break search
+          }
+        }
+      }
     }
     taken.push(label)
   }
   return taken
 }
 
-function overview(map: L.Map, points: L.LatLngTuple[]) {
-  map.fitBounds(points, {
+function overview(map: L.Map, gate: Gate | null) {
+  map.fitBounds(gate?.path ?? gates.map(item => item.position), {
     paddingTopLeft: [42, 42], paddingBottomRight: [76, 65],
     maxZoom: 17, animate: false,
   })
@@ -73,7 +82,10 @@ export function QuestMap({ gate, route, selected, found, onGate, onSelect }: Pro
 
   useEffect(() => {
     const node = container.current!
-    const map = L.map(node, { zoomControl: false, minZoom: 11, maxZoom: 19, scrollWheelZoom: false })
+    const map = L.map(node, {
+      zoomControl: false, minZoom: 11, maxZoom: 19, zoomSnap: 0.25,
+      scrollWheelZoom: false, fadeAnimation: false,
+    })
     instance.current = map
     L.control.zoom({ position: 'topright', zoomInTitle: 'Приблизить', zoomOutTitle: 'Отдалить' }).addTo(map)
     map.attributionControl.setPrefix(false)
@@ -103,14 +115,14 @@ export function QuestMap({ gate, route, selected, found, onGate, onSelect }: Pro
     const positions = items.map(item => item.position)
     const key = gate?.id ?? 'all'
     if (lastGate.current !== key) {
-      overview(map, positions)
+      overview(map, gate)
       lastGate.current = key
       setNotice('')
     }
     if (gate) {
-      const ring = [...positions, gate.position]
-      L.polyline(ring, { color: '#fffaf0', weight: 6, opacity: 0.9, interactive: false }).addTo(group)
-      L.polyline(ring, { color: '#b84d2d', weight: 3, dashArray: '5 8', interactive: false }).addTo(group)
+      const line = { interactive: false, smoothFactor: 0 }
+      L.polyline(gate.path, { ...line, color: '#fffaf0', weight: 6, opacity: 0.9 }).addTo(group)
+      L.polyline(gate.path, { ...line, color: '#b84d2d', weight: 3, dashArray: '5 8' }).addTo(group)
     }
     const markers = items.map((item, index) => {
       const isGate = 'name' in item
@@ -125,7 +137,7 @@ export function QuestMap({ gate, route, selected, found, onGate, onSelect }: Pro
       pin.on('click', () => {
         if (!isGate) callbacks.current.onSelect(item.id)
         else if (!gate) callbacks.current.onGate(item)
-        else overview(map, positions)
+        else overview(map, gate)
       })
       return pin
     })
@@ -139,20 +151,24 @@ export function QuestMap({ gate, route, selected, found, onGate, onSelect }: Pro
         markers[index].setLatLng(coordinate)
         if (label !== points[index]) {
           L.polyline([positions[index], coordinate], {
-            color: '#173f32', weight: 1.5, interactive: false,
+            color: '#173f32', weight: 1.25, opacity: 0.8, interactive: false,
+          }).addTo(leaders)
+          L.circleMarker(positions[index], {
+            radius: 3.5, weight: 1.5, color: '#fffdf6', fillColor: '#173f32',
+            fillOpacity: 1, interactive: false,
           }).addTo(leaders)
         }
       })
     }
     function refit() {
-      overview(map, positions)
+      overview(map, gate)
       arrange()
     }
     arrange()
-    map.on('zoomend', arrange)
+    map.on('moveend', arrange)
     map.on('resize', refit)
     return () => {
-      map.off('zoomend', arrange)
+      map.off('moveend', arrange)
       map.off('resize', refit)
       group.remove()
     }
@@ -172,7 +188,7 @@ export function QuestMap({ gate, route, selected, found, onGate, onSelect }: Pro
 
   useEffect(() => {
     const pin = pins.current.find(item => item.getElement()?.getAttribute('aria-pressed') === 'true')
-    if (pin) instance.current?.panInside(pin.getLatLng(), { padding: [55, 55] })
+    if (pin) instance.current?.panInside(pin.getLatLng(), { padding: [22, 22] })
   }, [selected])
 
   function locate() {
@@ -206,7 +222,7 @@ export function QuestMap({ gate, route, selected, found, onGate, onSelect }: Pro
   return <div className="quest-map">
     <div ref={container} className="qm-canvas" role="region" aria-label={gate ? 'Карта маршрута' : 'Карта входов в парк'} />
     <button className="qm-overview" type="button" aria-label="Показать всю карту парка" title="Обзор"
-      onClick={() => overview(instance.current!, (gate ? [gate, ...route] : gates).map(item => item.position))}>
+      onClick={() => overview(instance.current!, gate)}>
       <Maximize size={18} />
     </button>
     <button className="qm-locate" type="button" onClick={locate} disabled={locating}>
