@@ -82,6 +82,15 @@ progress::-webkit-progress-value { background:var(--ink) }
 .challenge summary::-webkit-details-marker { display:none }
 .challenge details[open] p { font-size:15px; margin-bottom:0 }
 .task-buttons { flex-wrap:wrap; gap:12px 20px; margin-top:18px }
+.riddle { margin-top:22px; border-block:1px solid var(--line); padding-block:17px; container-type:inline-size }
+.riddle p { font-size:15px; line-height:1.42; margin-block:5px 13px }
+.letters { display:flex; gap:clamp(2px, .9cqi, 5px) }
+.letters span {
+  display:grid; place-items:center; flex:1; min-width:0; max-width:38px;
+  min-height:30px; aspect-ratio:.86; border:1px solid #cfdecb; border-radius:5px;
+  background:#eaf1e4; font-size:clamp(13px, 5cqi, 19px); font-weight:600;
+}
+.letters .current { background:#faead7; color:var(--rust); border-color:#cd8455 }
 .checked,.finish,.num.hit { background:#e2edde }
 .sources { flex-wrap:wrap; gap:14px; margin-top:18px }
 .sources a { gap:4px }

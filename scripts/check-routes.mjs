@@ -31,8 +31,18 @@ for (const place of places) {
   assert.ok(place.sources.length && place.sources.every(url => new URL(url).protocol === 'https:'), place.id)
 }
 
+const riddles = new Set()
+const answers = new Set()
 for (const gate of gates) {
   const route = getRoute(gate)
+  assert.ok(typeof gate.riddle === 'string' && gate.riddle.trim(), `${gate.name}: нужна загадка`)
+  assert.match(gate.answer, /^[А-ЯЁ]+$/, `${gate.name}: ответ должен состоять из заглавных русских букв`)
+  assert.equal(gate.answer.length, route.length, `${gate.name}: нужна одна буква на каждую остановку`)
+  const riddle = gate.riddle.trim().toLowerCase()
+  assert.ok(!riddles.has(riddle), `${gate.name}: загадка повторяется`)
+  assert.ok(!answers.has(gate.answer), `${gate.name}: ответ повторяется`)
+  riddles.add(riddle)
+  answers.add(gate.answer)
   assert.ok(route.length >= 10 && route.length <= 15, gate.name)
   assert.equal(new Set(route.map(p => p.id)).size, route.length, gate.name)
   const radius = Math.max(...route.map(p => metres(gate.position, p.position)))
